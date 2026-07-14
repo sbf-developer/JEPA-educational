@@ -16,8 +16,29 @@ Two different augmentation pipelines:
 
 from __future__ import annotations
 
+import hashlib
+import os
+
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
+
+# Torchvision's verified archive checksum (differs from some older published values).
+_CIFAR10_ARCHIVE = "cifar-10-python.tar.gz"
+_CIFAR10_EXTRACTED = "cifar-10-batches-py"
+_CIFAR10_MD5 = datasets.CIFAR10.tgz_md5
+
+
+def _prepare_cifar10(data_dir: str) -> None:
+    """Remove a corrupt partial download so torchvision can re-fetch cleanly."""
+    if os.path.isdir(os.path.join(data_dir, _CIFAR10_EXTRACTED)):
+        return
+    archive = os.path.join(data_dir, _CIFAR10_ARCHIVE)
+    if not os.path.isfile(archive):
+        return
+    with open(archive, "rb") as f:
+        digest = hashlib.md5(f.read()).hexdigest()
+    if digest != _CIFAR10_MD5:
+        os.remove(archive)
 
 # CIFAR-10 channel statistics — used to normalize inputs to ~zero mean, unit variance.
 # Always use these exact values for CIFAR-10 so the model sees a consistent distribution.
@@ -65,6 +86,8 @@ def cifar10_pretrain_loader(
     img_size: int = 32,
 ) -> DataLoader:
     """Training set loader for I-JEPA pretraining (labels unused)."""
+    os.makedirs(data_dir, exist_ok=True)
+    _prepare_cifar10(data_dir)
     dataset = datasets.CIFAR10(
         data_dir,
         train=True,
@@ -93,6 +116,8 @@ def cifar10_eval_loaders(
     We extract features from the TRAIN set (no shuffle — order doesn't matter),
     train a linear head on those features, then test on the TEST set.
     """
+    os.makedirs(data_dir, exist_ok=True)
+    _prepare_cifar10(data_dir)
     train_set = datasets.CIFAR10(
         data_dir,
         train=True,
